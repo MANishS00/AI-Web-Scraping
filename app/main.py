@@ -3,24 +3,36 @@ from pydantic import BaseModel
 
 from app.services.scraper import fetch_webpage, extract_document
 from app.services.chunker import chunk_text
+from app.services.pinecone_store import upsert_chunks
+from app.services.pinecone_store import search_chunks
 
 
 app = FastAPI(
     title="Web RAG API",
-    version="0.1.0"
+    version="0.5.0"
 )
 
 class URLRequest(BaseModel):
     url: str
+
+class QuestionRequest(BaseModel):
+    question: str
+    top_k: int = 5
 
 @app.get("/")
 async def root():
     return {
         "message": "Web RAG API is running"
     }
+
+
 @app.post("/ingest")
 async def ingest_url(request: URLRequest):
-    html = await fetch_webpage(request.url)
+
+    html = await fetch_webpage(
+        request.url
+    )
+
     document = extract_document(
         html,
         request.url
@@ -28,20 +40,32 @@ async def ingest_url(request: URLRequest):
 
     chunks = chunk_text(
         document["content"],
-        chunk_size=500,
-        overlap=100
+        chunk_size=1000,
+        overlap=200
     )
 
-    for chunk in chunks:
-        chunk["metadata"] = {
-            "url": document["url"],
-            "title": document["title"]
-        }
+    upsert_chunks(
+        chunks=chunks,
+        url=document["url"],
+        title=document["title"]
+    )
 
     return {
         "url": document["url"],
         "title": document["title"],
-        "description": document["description"],
         "chunk_count": len(chunks),
-        "chunks": chunks
+        "message": "Document successfully stored in Pinecone"
+    }
+
+@app.post("/search")
+async def search(request: QuestionRequest):
+
+    chunks = search_chunks(
+        query=request.question,
+        top_k=request.top_k
+    )
+
+    return {
+        "question": request.question,
+        "results": chunks
     }
