@@ -5,6 +5,8 @@ from app.services.scraper import fetch_webpage, extract_document
 from app.services.chunker import chunk_text
 from app.services.pinecone_store import upsert_chunks
 from app.services.pinecone_store import search_chunks
+from app.services.groq_service import generate_answer
+from app.services.context import build_context
 
 
 app = FastAPI(
@@ -68,4 +70,31 @@ async def search(request: QuestionRequest):
     return {
         "question": request.question,
         "results": chunks
+    }
+
+@app.post("/ask")
+async def ask_question(request: QuestionRequest):
+
+    chunks = search_chunks(
+        query=request.question,
+        top_k=request.top_k
+    )
+    context = build_context(chunks)
+    answer = generate_answer(
+        question=request.question,
+        context=context
+    )
+
+    sources = []
+    for chunk in chunks:
+        source = {
+            "title": chunk["title"],
+            "url": chunk["url"]
+        }
+        if source not in sources:
+            sources.append(source)
+    return {
+        "question": request.question,
+        "answer": answer,
+        "sources": sources
     }

@@ -4,4 +4,4 @@ httpx
 beautifulsoup4
 pinecone
 python-dotenv
-openai
+groq

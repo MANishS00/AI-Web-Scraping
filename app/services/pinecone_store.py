@@ -69,6 +69,11 @@ def upsert_chunks(
         records=records
     )
     
+def get_index():
+
+    return pc.Index(
+        INDEX_NAME
+    )
 def search_chunks(
     query: str,
     top_k: int = 5
@@ -94,21 +99,15 @@ def search_chunks(
 
     chunks = []
 
-    for result in results["result"]["hits"]:
+    for result in results.result.hits:
 
         chunks.append({
-            "id": result["_id"],
-            "score": result["_score"],
-            "text": result["fields"]["text"],
-            "url": result["fields"]["url"],
-            "title": result["fields"]["title"],
-            "chunk_id": result["fields"]["chunk_id"]
+            "id": result.id,
+            "score": result.score,
+            "text": result.fields.get("text", ""),
+            "url": result.fields.get("url", ""),
+            "title": result.fields.get("title", ""),
+            "chunk_id": result.fields.get("chunk_id", 0)
         })
 
     return chunks
-
-def get_index():
-
-    return pc.Index(
-        INDEX_NAME
-    )
