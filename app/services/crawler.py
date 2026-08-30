@@ -85,34 +85,39 @@ def extract_links(
         )):
             continue
 
-        absolute_url = urljoin(
-            current_url,
-            href
-        )
+        try:
+            absolute_url = urljoin(
+                current_url,
+                href
+            )
 
-        normalized_url = normalize_url(
-            absolute_url
-        )
+            normalized_url = normalize_url(
+                absolute_url
+            )
 
-        parsed = urlparse(
-            normalized_url
-        )
+            parsed = urlparse(
+                normalized_url
+            )
 
-        if parsed.scheme not in (
-            "http",
-            "https"
-        ):
-            continue
+            if parsed.scheme not in (
+                "http",
+                "https"
+            ):
+                continue
 
-        if not is_same_domain(
-            normalized_url,
-            base_url
-        ):
-            continue
+            if not is_same_domain(
+                normalized_url,
+                base_url
+            ):
+                continue
 
-        links.add(
-            normalized_url
-        )
+            links.add(
+                normalized_url
+            )
+        except Exception as e:
+            print(
+                f"Skipping invalid or malformed URL '{href}': {e}"
+            )
 
     return list(links)
 
@@ -121,9 +126,12 @@ async def crawl_website(
     start_url: str,
     max_pages: int = 20,
     max_depth: int = 2
-) -> list[dict]:
+) -> tuple[list[dict], int]:
 
-    start_url = normalize_url(start_url)
+    try:
+        start_url = normalize_url(start_url)
+    except Exception as e:
+        print(f"Failed to normalize starting URL '{start_url}': {e}")
 
     queue = deque()
 
@@ -134,6 +142,7 @@ async def crawl_website(
     visited = set()
 
     pages = []
+    failed_fetches = 0
 
     while (
         queue
@@ -167,7 +176,7 @@ async def crawl_website(
                 f"Failed to fetch "
                 f"{current_url}: {e}"
             )
-
+            failed_fetches += 1
             continue
 
         pages.append({
@@ -179,24 +188,30 @@ async def crawl_website(
         if depth >= max_depth:
             continue
 
-        links = extract_links(
-            html=html,
-            current_url=current_url,
-            base_url=start_url
-        )
+        try:
+            links = extract_links(
+                html=html,
+                current_url=current_url,
+                base_url=start_url
+            )
 
-        for link in links:
+            for link in links:
 
-            if link not in visited:
+                if link not in visited:
 
-                queue.append(
-                    (
-                        link,
-                        depth + 1
+                    queue.append(
+                        (
+                            link,
+                            depth + 1
+                        )
                     )
-                )
+        except Exception as e:
+            print(
+                f"Failed to extract links from "
+                f"{current_url}: {e}"
+            )
 
-    return pages
+    return pages, failed_fetches
 
 
 async def crawl_and_store(
@@ -205,7 +220,7 @@ async def crawl_and_store(
     max_depth: int = 2
 ) -> dict:
 
-    pages = await crawl_website(
+    pages, failed_fetches = await crawl_website(
         start_url=start_url,
         max_pages=max_pages,
         max_depth=max_depth
@@ -281,10 +296,13 @@ async def crawl_and_store(
                 f"{url}: {e}"
             )
 
+    pages_failed = failed_fetches + (len(pages) - len(stored_pages))
+
     return {
         "start_url": start_url,
         "pages_crawled": len(pages),
         "pages_stored": len(stored_pages),
+        "pages_failed": pages_failed,
         "total_chunks": total_chunks,
         "pages": stored_pages
     }
