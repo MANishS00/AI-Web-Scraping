@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from httpcore import request
 from pydantic import BaseModel
 
 from app.services.scraper import fetch_webpage, extract_document
@@ -21,10 +22,12 @@ class URLRequest(BaseModel):
 class QuestionRequest(BaseModel):
     question: str
     top_k: int = 5
+    document_id: str | None = None
 
 class CrawlRequest(BaseModel):
     url: str
     max_pages: int = 20
+    max_depth: int = 2
 
 @app.get("/")
 async def root():
@@ -69,7 +72,8 @@ async def search(request: QuestionRequest):
 
     chunks = search_chunks(
         query=request.question,
-        top_k=request.top_k
+        top_k=request.top_k,
+        document_id=request.document_id
     )
 
     return {
@@ -103,12 +107,14 @@ async def ask_question(request: QuestionRequest):
         "answer": answer,
         "sources": sources
     }
+
 @app.post("/crawl")
 async def crawl(request: CrawlRequest):
 
     result = await crawl_and_store(
         start_url=request.url,
-        max_pages=request.max_pages
+        max_pages=request.max_pages,
+        max_depth=request.max_depth
     )
 
     return result

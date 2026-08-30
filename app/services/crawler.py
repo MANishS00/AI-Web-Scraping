@@ -10,7 +10,7 @@ from app.services.scraper import (
 
 from app.services.chunker import chunk_text
 from app.services.pinecone_store import upsert_chunks
-
+from urllib.parse import urlparse
 
 def normalize_url(url: str) -> str:
 
@@ -29,6 +29,13 @@ def normalize_url(url: str) -> str:
         f"{path}"
     )
 
+
+def get_document_id(url: str) -> str:
+    """
+    Generate a stable document ID from the website domain.
+    """
+
+    return urlparse(url).netloc.lower()
 
 def is_same_domain(
     url: str,
@@ -70,7 +77,6 @@ def extract_links(
 
         href = tag["href"].strip()
 
-        # Ignore non-page links
         if href.startswith((
             "#",
             "mailto:",
@@ -92,14 +98,12 @@ def extract_links(
             normalized_url
         )
 
-        # Only HTTP/HTTPS
         if parsed.scheme not in (
             "http",
             "https"
         ):
             continue
 
-        # Same domain only
         if not is_same_domain(
             normalized_url,
             base_url
@@ -115,14 +119,17 @@ def extract_links(
 
 async def crawl_website(
     start_url: str,
-    max_pages: int = 20
+    max_pages: int = 20,
+    max_depth: int = 2
 ) -> list[dict]:
 
-    start_url = normalize_url(
-        start_url
-    )
+    start_url = normalize_url(start_url)
 
-    queue = deque([start_url])
+    queue = deque()
+
+    queue.append(
+        (start_url, 0)
+    )
 
     visited = set()
 
@@ -133,18 +140,20 @@ async def crawl_website(
         and len(visited) < max_pages
     ):
 
-        current_url = queue.popleft()
+        current_url, depth = queue.popleft()
 
         if current_url in visited:
             continue
 
+        if depth > max_depth:
+            continue
+
         print(
-            f"Crawling: {current_url}"
+            f"Crawling: {current_url} "
+            f"(depth={depth})"
         )
 
-        visited.add(
-            current_url
-        )
+        visited.add(current_url)
 
         try:
 
@@ -163,8 +172,12 @@ async def crawl_website(
 
         pages.append({
             "url": current_url,
-            "html": html
+            "html": html,
+            "depth": depth
         })
+
+        if depth >= max_depth:
+            continue
 
         links = extract_links(
             html=html,
@@ -175,20 +188,31 @@ async def crawl_website(
         for link in links:
 
             if link not in visited:
-                queue.append(link)
+
+                queue.append(
+                    (
+                        link,
+                        depth + 1
+                    )
+                )
 
     return pages
 
 
 async def crawl_and_store(
     start_url: str,
-    max_pages: int = 20
+    max_pages: int = 20,
+    max_depth: int = 2
 ) -> dict:
 
     pages = await crawl_website(
         start_url=start_url,
-        max_pages=max_pages
+        max_pages=max_pages,
+        max_depth=max_depth
     )
+    document_id = get_document_id(
+        start_url
+    )   
 
     stored_pages = []
 
@@ -201,7 +225,6 @@ async def crawl_and_store(
 
         try:
 
-            # Use YOUR existing scraper
             document = extract_document(
                 html,
                 url
@@ -217,7 +240,6 @@ async def crawl_and_store(
 
                 continue
 
-            # Use YOUR existing chunker
             chunks = chunk_text(
                 content,
                 chunk_size=1000,
@@ -232,11 +254,11 @@ async def crawl_and_store(
 
                 continue
 
-            # Store in Pinecone
             upsert_chunks(
                 chunks=chunks,
                 url=document["url"],
-                title=document["title"]
+                title=document["title"],
+                document_id=document_id
             )
 
             stored_pages.append({

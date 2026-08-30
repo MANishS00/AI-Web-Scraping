@@ -7,7 +7,9 @@ from pinecone import Pinecone
 load_dotenv()
 
 
-PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
+PINECONE_API_KEY = os.getenv(
+    "PINECONE_API_KEY"
+)
 
 INDEX_NAME = os.getenv(
     "PINECONE_INDEX_NAME",
@@ -23,9 +25,11 @@ pc = Pinecone(
 def create_index():
 
     if pc.has_index(INDEX_NAME):
+
         print(
             f"Index '{INDEX_NAME}' already exists."
         )
+
         return
 
     pc.create_index_for_model(
@@ -44,10 +48,19 @@ def create_index():
         f"Index '{INDEX_NAME}' created."
     )
 
+
+def get_index():
+
+    return pc.Index(
+        INDEX_NAME
+    )
+
+
 def upsert_chunks(
     chunks: list,
     url: str,
-    title: str
+    title: str,
+    document_id: str
 ):
 
     index = get_index()
@@ -61,28 +74,28 @@ def upsert_chunks(
             "text": chunk["text"],
             "url": url,
             "title": title,
-            "chunk_id": chunk["chunk_id"],
+            "chunk_id": chunk["chunk_id"]
         })
 
     index.upsert_records(
-        namespace="default",
+        namespace=document_id,
         records=records
     )
-    
-def get_index():
 
-    return pc.Index(
-        INDEX_NAME
-    )
+
+
 def search_chunks(
     query: str,
-    top_k: int = 5
+    top_k: int = 5,
+    document_id: str | None = None
 ):
 
     index = get_index()
 
+    namespace = document_id or "default"
+
     results = index.search(
-        namespace="default",
+        namespace=namespace,
         query={
             "inputs": {
                 "text": query
@@ -104,10 +117,22 @@ def search_chunks(
         chunks.append({
             "id": result.id,
             "score": result.score,
-            "text": result.fields.get("text", ""),
-            "url": result.fields.get("url", ""),
-            "title": result.fields.get("title", ""),
-            "chunk_id": result.fields.get("chunk_id", 0)
+            "text": result.fields.get(
+                "text",
+                ""
+            ),
+            "url": result.fields.get(
+                "url",
+                ""
+            ),
+            "title": result.fields.get(
+                "title",
+                ""
+            ),
+            "chunk_id": result.fields.get(
+                "chunk_id",
+                0
+            )
         })
 
     return chunks
