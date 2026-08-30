@@ -7,6 +7,7 @@ from app.services.pinecone_store import upsert_chunks
 from app.services.pinecone_store import search_chunks
 from app.services.groq_service import generate_answer
 from app.services.context import build_context
+from app.services.crawler import crawl_and_store
 
 
 app = FastAPI(
@@ -20,6 +21,10 @@ class URLRequest(BaseModel):
 class QuestionRequest(BaseModel):
     question: str
     top_k: int = 5
+
+class CrawlRequest(BaseModel):
+    url: str
+    max_pages: int = 20
 
 @app.get("/")
 async def root():
@@ -98,3 +103,12 @@ async def ask_question(request: QuestionRequest):
         "answer": answer,
         "sources": sources
     }
+@app.post("/crawl")
+async def crawl(request: CrawlRequest):
+
+    result = await crawl_and_store(
+        start_url=request.url,
+        max_pages=request.max_pages
+    )
+
+    return result
